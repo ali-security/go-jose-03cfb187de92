@@ -24,6 +24,7 @@ import (
 	"crypto/x509"
 	"math/big"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,23 @@ func TestCompactParseJWE(t *testing.T) {
 		if err == nil {
 			t.Error("Able to parse invalid message", msg)
 		}
+	}
+}
+
+func TestCompactParseJWEManySeparators(t *testing.T) {
+	// A compact message with a huge number of '.' separators must be rejected
+	// without allocating memory proportional to the number of separators
+	// (CVE-2025-27144).
+	msg := "eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.dGVzdA.dGVzdA" + strings.Repeat(".", 1<<20)
+	limit := uint64(4 * len(msg))
+
+	allocated := bytesAllocated(func() {
+		if _, err := ParseEncrypted(msg); err == nil {
+			t.Error("Able to parse invalid message")
+		}
+	})
+	if allocated > limit {
+		t.Errorf("ParseEncrypted allocated %d bytes for a %d byte message, want at most %d", allocated, len(msg), limit)
 	}
 }
 
